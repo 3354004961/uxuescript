@@ -20,36 +20,37 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 11
+          version: 10
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install frontend deps
-        run: pnpm install --no-frozen-lockfile
+      - name: Deps
+        run: pnpm install --no-frozen-lockfile 2>&1 | Tee-Object -FilePath step-deps.log
 
       - name: Sync config
-        run: node scripts/sync-config.mjs
+        run: node scripts/sync-config.mjs 2>&1 | Tee-Object -FilePath step-sync.log
 
-      - name: Build frontend
-        run: npx vite build
+      - name: Frontend build
+        run: npx vite build 2>&1 | Tee-Object -FilePath step-vite.log
 
-      - name: Build injected scripts
-        run: node scripts/build-scripts.mjs
+      - name: Scripts build
+        run: node scripts/build-scripts.mjs 2>&1 | Tee-Object -FilePath step-scripts.log
 
-      - name: Cargo build (windows arm64)
-        run: cargo build --release --target aarch64-pc-windows-msvc
+      - name: Cargo build arm64
         working-directory: src-tauri
+        run: cargo build --release --target aarch64-pc-windows-msvc 2>&1 | Tee-Object -FilePath ../step-cargo.log
 
-      - name: Collect
-        run: |
-          mkdir out
-          copy src-tauri\target\aarch64-pc-windows-msvc\release\uxs.exe out\uxs.exe
-          dir out
-
-      - name: Publish release asset
+      - name: Publish result
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "arm64-${{ github.run_number }}" "out/uxs.exe#uxs-arm64.exe" --title "uXueScript ARM64 build ${{ github.run_number }}" --notes "Auto-built Windows ARM64 exe from upstream source."
+          New-Item -ItemType Directory -Force out | Out-Null
+          $exe = "src-tauri/target/aarch64-pc-windows-msvc/release/uxs.exe"
+          if (Test-Path $exe) { Copy-Item $exe out/uxs.exe }
+          Copy-Item step-*.log out/ -ErrorAction SilentlyContinue
+          "note" | Out-File out/README.txt
+          Get-ChildItem out | Format-Table
+          gh release create "b${{ github.run_number }}" (Get-ChildItem out | ForEach-Object { $_.FullName }) --title "build ${{ github.run_number }}" --notes "auto arm64 build"
