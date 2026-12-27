@@ -1,0 +1,43 @@
+name: build-launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'launcher/**'
+      - '.github/workflows/build-launcher.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - name: Build launcher (ARM64)
+        working-directory: launcher
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo build --release --target aarch64-pc-windows-msvc
+
+      - name: Show artifacts
+        if: always()
+        shell: bash
+        run: |
+          ls -la launcher/target/aarch64-pc-windows-msvc/release/ || true
+
+      - name: Publish
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p out
+          cp launcher/target/aarch64-pc-windows-msvc/release/uxs-launcher.exe out/ 2>/dev/null || true
+          ls -la out
+          if [ -f out/uxs-launcher.exe ]; then
+            gh release create "L${GITHUB_RUN_NUMBER}" out/uxs-launcher.exe --title "launcher ${GITHUB_RUN_NUMBER}" --notes "ARM64 launcher" || true
+          fi
