@@ -1,0 +1,55 @@
+name: build-arm64
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install frontend deps
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Sync config
+        run: node scripts/sync-config.mjs
+
+      - name: Build frontend
+        run: npx vite build
+
+      - name: Build injected scripts
+        run: node scripts/build-scripts.mjs
+
+      - name: Cargo build (windows arm64)
+        run: cargo build --release --target aarch64-pc-windows-msvc
+        working-directory: src-tauri
+
+      - name: Collect
+        run: |
+          mkdir out
+          copy src-tauri\target\aarch64-pc-windows-msvc\release\uxs.exe out\uxs.exe
+          dir out
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "arm64-${{ github.run_number }}" "out/uxs.exe#uxs-arm64.exe" --title "uXueScript ARM64 build ${{ github.run_number }}" --notes "Auto-built Windows ARM64 exe from upstream source."
