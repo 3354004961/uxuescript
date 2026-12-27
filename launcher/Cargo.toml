@@ -1,0 +1,13 @@
+[package]
+name = "uxs-launcher"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "uxs-launcher"
+path = "src/main.rs"
+
+[profile.release]
+panic = "abort"
+opt-level = "z"
+strip = true
