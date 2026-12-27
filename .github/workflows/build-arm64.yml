@@ -38,6 +38,11 @@ jobs:
       - name: Scripts build
         run: node scripts/build-scripts.mjs 2>&1 | Tee-Object -FilePath step-scripts.log
 
+      - name: Check dist
+        run: |
+          Get-ChildItem dist -Recurse -File | Select-Object -ExpandProperty FullName
+          if (-not (Test-Path dist/scripts)) { throw "dist/scripts missing" }
+
       - name: Cargo build arm64
         working-directory: src-tauri
         run: cargo build --release --target aarch64-pc-windows-msvc 2>&1 | Tee-Object -FilePath ../step-cargo.log
@@ -48,9 +53,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          $exe = "src-tauri/target/aarch64-pc-windows-msvc/release/uxs.exe"
-          if (Test-Path $exe) { Copy-Item $exe out/uxs.exe }
+          Get-ChildItem src-tauri/target/aarch64-pc-windows-msvc/release/*.exe -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName out/uxs-arm64.exe }
           Copy-Item step-*.log out/ -ErrorAction SilentlyContinue
           "note" | Out-File out/README.txt
-          Get-ChildItem out | Format-Table
-          gh release create "b${{ github.run_number }}" (Get-ChildItem out | ForEach-Object { $_.FullName }) --title "build ${{ github.run_number }}" --notes "auto arm64 build"
+          Get-ChildItem out -Recurse | Format-Table Name,Length
+          gh release create "b${{ github.run_number }}" (Get-ChildItem out -File | ForEach-Object { $_.FullName }) --title "build ${{ github.run_number }}" --notes "auto arm64 build"
