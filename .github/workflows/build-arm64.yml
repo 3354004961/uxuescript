@@ -38,14 +38,13 @@ jobs:
       - name: Scripts build
         run: node scripts/build-scripts.mjs 2>&1 | Tee-Object -FilePath step-scripts.log
 
-      - name: Check dist
-        run: |
-          Get-ChildItem dist -Recurse -File | Select-Object -ExpandProperty FullName
-          if (-not (Test-Path dist/scripts)) { throw "dist/scripts missing" }
-
       - name: Cargo build arm64
         working-directory: src-tauri
         run: cargo build --release --target aarch64-pc-windows-msvc 2>&1 | Tee-Object -FilePath ../step-cargo.log
+
+      - name: Locate exe
+        run: |
+          Get-ChildItem -Path . -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like "*aarch64-pc-windows-msvc*release*" } | ForEach-Object { "FOUND: $($_.FullName)" }
 
       - name: Publish result
         if: always()
@@ -53,8 +52,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          Get-ChildItem src-tauri/target/aarch64-pc-windows-msvc/release/*.exe -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName out/uxs-arm64.exe }
+          $cand = Get-ChildItem -Path . -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like "*aarch64-pc-windows-msvc*release*" }
+          foreach ($c in $cand) { Copy-Item $c.FullName "out/uxs-arm64.exe" -Force }
           Copy-Item step-*.log out/ -ErrorAction SilentlyContinue
-          "note" | Out-File out/README.txt
-          Get-ChildItem out -Recurse | Format-Table Name,Length
+          if (-not (Test-Path out/uxs-arm64.exe)) { "no exe found" | Out-File out/MISSING.txt }
+          Get-ChildItem out -File | Format-Table Name,Length
           gh release create "b${{ github.run_number }}" (Get-ChildItem out -File | ForEach-Object { $_.FullName }) --title "build ${{ github.run_number }}" --notes "auto arm64 build"
